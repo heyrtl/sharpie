@@ -94,7 +94,33 @@ Share URLs like `http://localhost:5173?p=abc123` with anyone running Sharpie. Th
 
 ### Cloud Model Providers (Optional)
 
-Sharpie works with local Ollama models out of the box, and can also route to major cloud providers. Set a provider's API key on the backend (or in `.env` when using Docker Compose) and its models appear in the model picker under the provider name.
+Sharpie works with local Ollama models out of the box, and can also route to major cloud providers. Sharpie is self-hosted, so provider keys live only on the machine running the backend — they are never entered in the browser and never sent anywhere except the provider's own API.
+
+#### Set keys with the secrets command
+
+Store keys locally with the `secrets` command. Values are prompted hidden (never passed as arguments, so they don't end up in shell history) and written to a local file with owner-only permissions. The backend picks them up immediately — no restart needed.
+
+```bash
+# Native install (from the repo root)
+python backend/cli.py secrets set anthropic     # prompts for the key, input hidden
+python backend/cli.py secrets set deepseek
+
+# Pipe from a password manager instead of typing
+python backend/cli.py secrets set openai --stdin < ~/.openai-key
+
+# Manage stored keys (values are always masked)
+python backend/cli.py secrets list
+python backend/cli.py secrets remove anthropic
+python backend/cli.py secrets path
+```
+
+With Docker Compose, run the same command inside the backend container (the file is kept in the persisted `db_data` volume):
+
+```bash
+docker compose exec backend python cli.py secrets set anthropic
+```
+
+Provider ids (`anthropic`, `openai`, `gemini`, `deepseek`, `groq`, `mistral`, `xai`, `openrouter`, `perplexity`, `together`) are shorthand for their API key variable. You can also store any provider setting by its variable name, such as `ANTHROPIC_MODELS` or `OPENAI_BASE_URL`. By default the secrets file lives next to the SQLite database (`/app/data/secrets.json` in Docker) or at `~/.config/sharpie/secrets.json` for native installs; set `SHARPIE_SECRETS_FILE` to override the location. Make sure the CLI and the backend see the same `DATABASE_PATH`/`SHARPIE_SECRETS_FILE` if you customized them.
 
 | Provider | Model prefix | API key env | Notes |
 | --- | --- | --- | --- |
@@ -109,19 +135,19 @@ Sharpie works with local Ollama models out of the box, and can also route to maj
 | Perplexity | `perplexity/` | `PERPLEXITY_API_KEY` | Sonar models |
 | Together AI | `together/` | `TOGETHER_API_KEY` | Open-weight models |
 
-Models are addressed with the provider prefix, for example `anthropic/claude-sonnet-4-20250514`, `gemini/gemini-2.5-flash`, or `deepseek/deepseek-chat`. Each provider also supports:
+Environment variables are still supported (for example in `.env` with Docker Compose); a value stored with the secrets command takes precedence over the environment. Each provider also supports:
 
 ```bash
 <PROVIDER>_MODELS=model-a,model-b          # override the model list shown in the picker
 <PROVIDER>_BASE_URL=https://proxy/v1       # override the API base URL (proxies, gateways)
 ```
 
-For example, to enable Claude, DeepSeek, and a local Ollama model server:
+For example, to enable Claude and DeepSeek, and point OpenAI at a local LM Studio server (each command prompts for the value):
 
 ```bash
-ANTHROPIC_API_KEY=sk-ant-...
-DEEPSEEK_API_KEY=sk-...
-OPENAI_BASE_URL=http://host.docker.internal:1234/v1   # LM Studio, no key needed
+python backend/cli.py secrets set anthropic
+python backend/cli.py secrets set deepseek
+python backend/cli.py secrets set OPENAI_BASE_URL     # enter http://localhost:1234/v1
 ```
 
 Anthropic's response length limit can be tuned with `ANTHROPIC_MAX_TOKENS` (default `4096`). Unconfigured providers are listed in Settings with the environment variable needed to enable them. Ollama continues to work exactly as before.

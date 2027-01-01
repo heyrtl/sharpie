@@ -48,7 +48,11 @@ services:
     environment:
       - OLLAMA_HOST=http://ollama:11434
       - DATABASE_PATH=/app/data/sharpie.db
-      # Cloud providers (all optional; set in .env or your shell)
+      # Optional: override where provider keys are stored (default: next to the database)
+      - SHARPIE_SECRETS_FILE=${SHARPIE_SECRETS_FILE:-}
+      # Cloud provider keys can be stored in the shared data volume with:
+      #   docker compose exec backend python cli.py secrets set anthropic
+      # Environment variables below are also supported (stored secrets take precedence).
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
       - OPENAI_BASE_URL=${OPENAI_BASE_URL:-}
       - OPENAI_MODELS=${OPENAI_MODELS:-}
