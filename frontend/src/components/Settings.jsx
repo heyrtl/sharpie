@@ -1,13 +1,34 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Check, Cloud, Cpu, RefreshCw, X } from 'lucide-react';
 import { getModels } from '../utils/api';
 
 export default function Settings({ model, setModel, onClose }) {
-  const [models, setModels] = useState(['qwen2.5:3b']);
+  const [models, setModels] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+
+  const loadModels = useCallback(
+    async (isRefresh = false) => {
+      if (isRefresh) setRefreshing(true);
+      try {
+        const data = await getModels();
+        const list = data.models?.length ? [...data.models] : ['qwen2.5:3b'];
+        if (!list.includes(model)) list.unshift(model);
+        setModels(list);
+      } catch (error) {
+        console.error('Failed to load models:', error);
+        setModels([model]);
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [model]
+  );
 
   useEffect(() => {
     loadModels();
-  }, []);
+  }, [loadModels]);
 
   useEffect(() => {
     const handleKeyDown = (e) => {
@@ -17,71 +38,122 @@ export default function Settings({ model, setModel, onClose }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  const loadModels = async () => {
-    try {
-      const data = await getModels();
-      if (data.models && data.models.length > 0) {
-        setModels(data.models);
-      }
-    } catch (error) {
-      console.error('Failed to load models:', error);
-    } finally {
-      setLoading(false);
-    }
+  const localModels = models.filter((m) => !m.startsWith('openai/'));
+  const remoteModels = models.filter((m) => m.startsWith('openai/'));
+
+  const renderOption = (name) => {
+    const isRemote = name.startsWith('openai/');
+    const label = isRemote ? name.slice('openai/'.length) : name;
+    const selected = name === model;
+
+    return (
+      <button
+        key={name}
+        onClick={() => setModel(name)}
+        className={`flex w-full items-center gap-3 rounded-xl border px-3.5 py-2.5 text-left transition-all ${
+          selected
+            ? 'border-fuchsia-400/40 bg-fuchsia-500/10'
+            : 'border-white/[0.07] bg-white/[0.03] hover:border-white/20 hover:bg-white/[0.06]'
+        }`}
+      >
+        {isRemote ? (
+          <Cloud className="h-4 w-4 shrink-0 text-sky-300" />
+        ) : (
+          <Cpu className="h-4 w-4 shrink-0 text-violet-300" />
+        )}
+        <div className="min-w-0 flex-1">
+          <p className="truncate font-mono text-xs text-zinc-100">{label}</p>
+          {isRemote && (
+            <p className="mt-0.5 text-[10px] text-zinc-500">OpenAI-compatible API</p>
+          )}
+        </div>
+        {selected && (
+          <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 via-fuchsia-500 to-amber-400">
+            <Check className="h-3 w-3 text-white" strokeWidth={3} />
+          </span>
+        )}
+      </button>
+    );
   };
 
   return (
     <div
-      className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4 backdrop-blur-sm"
       onClick={onClose}
     >
       <div
-        className="bg-white rounded-lg max-w-md w-full p-6"
+        className="flex max-h-[85vh] w-full max-w-md animate-slide-up flex-col rounded-2xl border border-white/10 bg-ink-900/95 shadow-2xl shadow-black/60 backdrop-blur-2xl"
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center justify-between mb-4">
-          <h2 className="text-xl font-semibold text-gray-900">Settings</h2>
+        {/* Header */}
+        <div className="flex items-center justify-between border-b border-white/[0.07] px-5 py-4">
+          <div className="flex items-center gap-2.5">
+            <div className="flex h-8 w-8 items-center justify-center rounded-lg border border-violet-400/20 bg-violet-500/15">
+              <Cpu className="h-4 w-4 text-violet-300" />
+            </div>
+            <div>
+              <h2 className="text-sm font-semibold text-white">Settings</h2>
+              <p className="text-[11px] text-zinc-500">Choose which model answers your prompts</p>
+            </div>
+          </div>
           <button
             onClick={onClose}
-            className="text-gray-400 hover:text-gray-600 text-2xl leading-none"
+            className="rounded-lg p-1.5 text-zinc-400 transition-colors hover:bg-white/10 hover:text-white"
+            aria-label="Close settings"
           >
-            ×
+            <X className="h-4 w-4" />
           </button>
         </div>
 
-        <div className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
-              Model
-            </label>
-            {loading ? (
-              <div className="text-sm text-gray-500">Loading models...</div>
-            ) : (
-              <select
-                value={model}
-                onChange={(e) => setModel(e.target.value)}
-                className="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-blue-500"
-              >
-                {models.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-              </select>
-            )}
-            <p className="mt-1 text-xs text-gray-500">
-              Available models from your Ollama instance
-            </p>
-          </div>
-
-          <div className="pt-4 border-t border-gray-200">
+        {/* Body */}
+        <div className="scrollbar-thin flex-1 overflow-y-auto p-5">
+          <div className="mb-2.5 flex items-center justify-between">
+            <span className="text-xs font-medium text-zinc-300">Model</span>
             <button
-              onClick={onClose}
-              className="w-full px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 transition-colors"
+              onClick={() => loadModels(true)}
+              disabled={refreshing || loading}
+              className="inline-flex items-center gap-1.5 text-[11px] font-medium text-zinc-400 transition-colors hover:text-zinc-100 disabled:opacity-50"
+              title="Refresh model list"
             >
-              Done
+              <RefreshCw className={`h-3 w-3 ${refreshing ? 'animate-spin' : ''}`} />
+              Refresh
             </button>
           </div>
+
+          {loading ? (
+            <div className="space-y-2">
+              {[0, 1, 2].map((i) => (
+                <div key={i} className="skeleton h-[46px] animate-shimmer rounded-xl" />
+              ))}
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {localModels.length > 0 && (
+                <div className="space-y-2">{localModels.map(renderOption)}</div>
+              )}
+
+              {remoteModels.length > 0 && (
+                <div>
+                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                    OpenAI-compatible
+                  </p>
+                  <div className="space-y-2">{remoteModels.map(renderOption)}</div>
+                </div>
+              )}
+            </div>
+          )}
+
+          <p className="mt-4 text-[11px] leading-relaxed text-zinc-500">
+            Models are auto-detected from your Ollama instance. Remote models appear when an
+            OpenAI-compatible endpoint is configured on the backend.
+          </p>
+        </div>
+
+        {/* Footer */}
+        <div className="border-t border-white/[0.07] p-4">
+          <button onClick={onClose} className="btn-primary w-full !py-2.5">
+            Done
+          </button>
         </div>
       </div>
     </div>
