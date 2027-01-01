@@ -30,7 +30,7 @@ from utils import (
 async def lifespan(app: FastAPI):
     """Initialize the database when the app starts up."""
     init_db()
-    print("✅ Database initialized")
+    print("Database initialized")
     yield
 
 # Initialize FastAPI app
