@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import ReactMarkdown from 'react-markdown';
 import rehypeHighlight from 'rehype-highlight';
 import rehypeRaw from 'rehype-raw';
+import remarkGfm from 'remark-gfm';
 import {
   AlertTriangle,
   Bug,
@@ -213,6 +214,7 @@ export default function Response({ response, loading, error, stats, onUseExample
             viewMode === 'rendered' ? (
               <div className="md-body">
                 <ReactMarkdown
+                  remarkPlugins={[remarkGfm]}
                   rehypePlugins={[rehypeHighlight, rehypeRaw]}
                   components={{
                     pre: ({ node, children, ...props }) => (

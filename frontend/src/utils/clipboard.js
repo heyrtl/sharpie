@@ -9,7 +9,7 @@ export async function copyText(text) {
       await navigator.clipboard.writeText(text);
       return true;
     } catch (err) {
-      console.error('Clipboard API failed, trying fallback:', err);
+      console.warn('Clipboard API failed, trying fallback:', err);
     }
   }
 
