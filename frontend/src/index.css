@@ -1,30 +1,153 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap');
+@import 'highlight.js/styles/github-dark.css';
+
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
 
-@import 'highlight.js/styles/github-dark.css';
-
 @layer base {
+  html {
+    color-scheme: dark;
+  }
+
   body {
-    @apply bg-gray-50 text-gray-900;
+    @apply bg-ink-950 font-sans text-zinc-100 antialiased;
+  }
+
+  ::selection {
+    @apply bg-fuchsia-500/30 text-white;
+  }
+}
+
+@layer components {
+  .glass {
+    @apply border border-white/10 bg-white/[0.04] backdrop-blur-xl;
+  }
+
+  .glass-soft {
+    @apply border border-white/[0.07] bg-white/[0.03];
+  }
+
+  .field {
+    @apply w-full rounded-xl border border-white/10 bg-ink-950/70 px-4 py-3 font-mono text-[13px] leading-relaxed text-zinc-100 placeholder-zinc-600 outline-none transition-colors focus:border-violet-400/60 focus:ring-2 focus:ring-violet-500/30 disabled:cursor-not-allowed disabled:opacity-60;
+  }
+
+  .kbd {
+    @apply inline-flex items-center rounded-md border border-white/10 bg-white/[0.06] px-1.5 py-0.5 font-mono text-[10px] font-medium text-zinc-300;
+  }
+
+  .btn-ghost {
+    @apply inline-flex items-center gap-2 rounded-xl border border-white/10 bg-white/[0.04] px-3 py-2 text-sm font-medium text-zinc-200 transition-colors hover:border-white/20 hover:bg-white/[0.08] disabled:cursor-not-allowed disabled:opacity-40;
+  }
+
+  .btn-primary {
+    @apply inline-flex items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-violet-500 via-fuchsia-500 to-amber-400 px-4 py-2 text-sm font-semibold text-white shadow-lg shadow-fuchsia-500/20 transition-all hover:brightness-110 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:brightness-100;
   }
 }
 
 @layer utilities {
+  .scrollbar-thin {
+    scrollbar-width: thin;
+    scrollbar-color: rgba(255, 255, 255, 0.14) transparent;
+  }
+
   .scrollbar-thin::-webkit-scrollbar {
-    width: 8px;
-    height: 8px;
+    width: 6px;
+    height: 6px;
   }
-  
+
   .scrollbar-thin::-webkit-scrollbar-track {
-    @apply bg-gray-100;
+    background: transparent;
   }
-  
+
   .scrollbar-thin::-webkit-scrollbar-thumb {
-    @apply bg-gray-300 rounded;
+    background-color: rgba(255, 255, 255, 0.14);
+    border-radius: 9999px;
   }
-  
+
   .scrollbar-thin::-webkit-scrollbar-thumb:hover {
-    @apply bg-gray-400;
+    background-color: rgba(255, 255, 255, 0.25);
   }
+}
+
+/* Markdown response styling */
+.md-body {
+  @apply prose prose-sm prose-invert max-w-none;
+}
+
+.md-body :where(p, li, blockquote) {
+  @apply text-zinc-200;
+}
+
+.md-body :where(h1, h2, h3, h4, strong) {
+  @apply text-white;
+}
+
+.md-body :where(a) {
+  @apply text-fuchsia-300 decoration-fuchsia-400/40 underline-offset-2;
+}
+
+.md-body :where(ul, ol) {
+  @apply my-3 pl-5;
+}
+
+.md-body :where(li)::marker {
+  @apply text-fuchsia-400/80;
+}
+
+.md-body :where(blockquote) {
+  @apply border-l-2 border-fuchsia-400/50 bg-white/[0.03] py-1 pl-4 not-italic;
+}
+
+.md-body :where(table) {
+  @apply block overflow-x-auto text-sm;
+}
+
+.md-body :where(th) {
+  @apply border-white/10 text-zinc-200;
+}
+
+.md-body :where(td) {
+  @apply border-white/10 text-zinc-300;
+}
+
+.md-body :where(hr) {
+  @apply border-white/10;
+}
+
+.md-body :where(pre) {
+  @apply m-0 overflow-x-auto rounded-xl border border-white/10 bg-[#0c0c17] p-4 text-[13px] leading-relaxed;
+}
+
+.md-body :where(pre code) {
+  @apply bg-transparent p-0 font-mono text-[13px] text-zinc-100;
+}
+
+.md-body :where(pre code)::before,
+.md-body :where(pre code)::after {
+  content: '';
+}
+
+.md-body :where(code):not(pre code) {
+  @apply rounded-md border border-white/10 bg-white/[0.07] px-1.5 py-0.5 font-mono text-[12px] font-normal text-fuchsia-300;
+}
+
+.md-body :where(code):not(pre code)::before,
+.md-body :where(code):not(pre code)::after {
+  content: '';
+}
+
+.hljs {
+  background: transparent !important;
+}
+
+/* Loading skeleton shimmer */
+.skeleton {
+  background-image: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0.04) 0%,
+    rgba(255, 255, 255, 0.12) 50%,
+    rgba(255, 255, 255, 0.04) 100%
+  );
+  background-size: 200% 100%;
 }

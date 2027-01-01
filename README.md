@@ -13,9 +13,13 @@ Build, test, and share AI prompts with zero API costs. Run entirely on your mach
 - **One-command setup** - `docker-compose up` and you're running
 - **Fully self-hosted** - Your prompts never leave your machine
 - **Zero API costs** - Uses local Ollama models (qwen2.5:3b by default)
+- **Bring your own model** - Local Ollama plus optional cloud providers: Anthropic Claude, OpenAI, Google Gemini, DeepSeek, Groq, Mistral, xAI, OpenRouter, Perplexity, Together AI
 - **Share & Fork** - Generate shareable URLs for any prompt
+- **Export & Import** - Download prompts as JSON and load them back later
+- **Prompt history** - Recent runs are saved in your browser so you can revisit them
 - **Real-time streaming** - Watch AI responses generate live
-- **Markdown rendering** - Beautiful formatted responses with syntax highlighting
+- **Stop generation** - Cancel an in-progress response and keep the partial output
+- **Markdown rendering** - Beautiful formatted responses with syntax highlighting and copyable code blocks
 - **GPU accelerated** - Leverages your NVIDIA GPU automatically
 - **No dependencies** - Everything runs in Docker containers
 
@@ -33,8 +37,11 @@ Build, test, and share AI prompts with zero API costs. Run entirely on your mach
 ![Click Fork to copy link to rework on prompt](screenshots/click-fork-to-rework.png)
 ![Click Share to copy link with response](screenshots/click-share-to-copy.png)
 
+### History
+![Prompt history](screenshots/prompt-history.png)
+
 ### Backend
-![Fast APi Backend](screenshots/fast-backend.png)
+![Fast API Backend](screenshots/fast-backend.png)
 
 ### Settings
 ![Model Picker Settings](screenshots/settings.png)
@@ -70,6 +77,7 @@ First run takes 5-10 minutes to download the Qwen2.5-3B model (~2GB).
 2. **Run** - Press `Cmd/Ctrl + Enter` or click "Run Prompt"
 3. **Share** - Click "Share" to get a shareable URL
 4. **Fork** - Click "Fork" to create a copy and modify
+5. **Export** - Click "Export" to download the prompt and response as JSON
 
 ### Sharing Prompts
 
@@ -80,9 +88,69 @@ Share URLs like `http://localhost:5173?p=abc123` with anyone running Sharpie. Th
 
 ### Switching Models
 
-1. Click the settings icon
-2. Select from available Ollama models
-3. Models are auto-detected from your Ollama instance
+1. Click the model pill in the header (or the settings icon)
+2. Select from available models
+3. Ollama models are auto-detected from your instance
+
+### Cloud Model Providers (Optional)
+
+Sharpie works with local Ollama models out of the box, and can also route to major cloud providers. Sharpie is self-hosted, so provider keys live only on the machine running the backend — they are never entered in the browser and never sent anywhere except the provider's own API.
+
+#### Set keys with the secrets command
+
+Store keys locally with the `secrets` command. Values are prompted hidden (never passed as arguments, so they don't end up in shell history) and written to a local file with owner-only permissions. The backend picks them up immediately — no restart needed.
+
+```bash
+# Native install (from the repo root)
+python backend/cli.py secrets set anthropic     # prompts for the key, input hidden
+python backend/cli.py secrets set deepseek
+
+# Pipe from a password manager instead of typing
+python backend/cli.py secrets set openai --stdin < ~/.openai-key
+
+# Manage stored keys (values are always masked)
+python backend/cli.py secrets list
+python backend/cli.py secrets remove anthropic
+python backend/cli.py secrets path
+```
+
+With Docker Compose, run the same command inside the backend container (the file is kept in the persisted `db_data` volume):
+
+```bash
+docker compose exec backend python cli.py secrets set anthropic
+```
+
+Provider ids (`anthropic`, `openai`, `gemini`, `deepseek`, `groq`, `mistral`, `xai`, `openrouter`, `perplexity`, `together`) are shorthand for their API key variable. You can also store any provider setting by its variable name, such as `ANTHROPIC_MODELS` or `OPENAI_BASE_URL`. By default the secrets file lives next to the SQLite database (`/app/data/secrets.json` in Docker) or at `~/.config/sharpie/secrets.json` for native installs; set `SHARPIE_SECRETS_FILE` to override the location. Make sure the CLI and the backend see the same `DATABASE_PATH`/`SHARPIE_SECRETS_FILE` if you customized them.
+
+| Provider | Model prefix | API key env | Notes |
+| --- | --- | --- | --- |
+| OpenAI | `openai/` | `OPENAI_API_KEY` | Also works with LM Studio, vLLM, and any OpenAI-compatible server via `OPENAI_BASE_URL` |
+| Anthropic Claude | `anthropic/` | `ANTHROPIC_API_KEY` | Native Messages API with streaming |
+| Google Gemini | `gemini/` | `GEMINI_API_KEY` (`GOOGLE_API_KEY` also accepted) | Uses Gemini's OpenAI-compatible endpoint |
+| DeepSeek | `deepseek/` | `DEEPSEEK_API_KEY` | `deepseek-chat`, `deepseek-reasoner` |
+| Groq | `groq/` | `GROQ_API_KEY` | Fast Llama / Gemma / DeepSeek distills |
+| Mistral AI | `mistral/` | `MISTRAL_API_KEY` | Mistral Large, Small, Codestral |
+| xAI Grok | `xai/` | `XAI_API_KEY` | Grok models |
+| OpenRouter | `openrouter/` | `OPENROUTER_API_KEY` | Any OpenRouter model id, e.g. `openrouter/anthropic/claude-3.5-sonnet` |
+| Perplexity | `perplexity/` | `PERPLEXITY_API_KEY` | Sonar models |
+| Together AI | `together/` | `TOGETHER_API_KEY` | Open-weight models |
+
+Environment variables are still supported (for example in `.env` with Docker Compose); a value stored with the secrets command takes precedence over the environment. Each provider also supports:
+
+```bash
+<PROVIDER>_MODELS=model-a,model-b          # override the model list shown in the picker
+<PROVIDER>_BASE_URL=https://proxy/v1       # override the API base URL (proxies, gateways)
+```
+
+For example, to enable Claude and DeepSeek, and point OpenAI at a local LM Studio server (each command prompts for the value):
+
+```bash
+python backend/cli.py secrets set anthropic
+python backend/cli.py secrets set deepseek
+python backend/cli.py secrets set OPENAI_BASE_URL     # enter http://localhost:1234/v1
+```
+
+Anthropic's response length limit can be tuned with `ANTHROPIC_MAX_TOKENS` (default `4096`). Unconfigured providers are listed in Settings with the environment variable needed to enable them. Ollama continues to work exactly as before.
 
 ## Architecture
 
@@ -164,6 +232,14 @@ npm run dev
 
 Make sure Ollama is running separately.
 
+### Running Backend Tests
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+pytest
+```
+
 ## Troubleshooting
 
 ### Port Already in Use
@@ -218,10 +294,11 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed setup instructions.
 
 ## Roadmap
 
-- [ ] Multi-model API support (OpenAI, Claude, Gemini)
-- [ ] Prompt versioning and history
+- [x] Multi-provider support (Ollama, Anthropic Claude, OpenAI, Google Gemini, DeepSeek, Groq, Mistral, xAI, OpenRouter, Perplexity, Together AI)
+- [x] Prompt history
+- [ ] Prompt versioning
 - [ ] Collaborative editing
-- [ ] Export prompts as JSON
+- [x] Export prompts as JSON
 - [ ] Prompt analytics
 - [ ] Browser extension
 - [ ] Model comparison view

@@ -1,6 +1,7 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from contextlib import asynccontextmanager
 import httpx
 import json
 import os
@@ -14,13 +15,64 @@ from models import (
     PromptShareResponse,
     ForkRequest
 )
-from utils import stream_ollama_response, format_prompt_for_ollama
+from providers import PROVIDERS, resolve_model
+from utils import (
+    stream_ollama_response,
+    stream_openai_response,
+    stream_anthropic_response,
+    format_prompt_for_ollama,
+    fetch_ollama_models,
+    list_provider_models,
+)
+
+
+async def build_provider_catalog(ollama_models, ollama_error=None):
+    """Describe every model source (Ollama + configured cloud providers)."""
+    catalog = [
+        {
+            "id": "ollama",
+            "name": "Ollama",
+            "configured": ollama_error is None,
+            "models": list(ollama_models),
+            "key_env": None,
+            "error": ollama_error,
+        }
+    ]
+
+    for provider in PROVIDERS.values():
+        configured = provider.is_configured()
+        models = []
+        if configured:
+            try:
+                ids = await list_provider_models(provider)
+            except Exception:
+                ids = provider.models()
+            models = [f"{provider.id}/{m}" for m in ids]
+        catalog.append(
+            {
+                "id": provider.id,
+                "name": provider.name,
+                "configured": configured,
+                "models": models,
+                "key_env": provider.key_env,
+            }
+        )
+
+    return catalog
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Initialize the database when the app starts up."""
+    init_db()
+    print("Database initialized")
+    yield
 
 # Initialize FastAPI app
 app = FastAPI(
     title="Sharpie API",
     description="Self-hostable AI prompt playground",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan
 )
 
 # CORS configuration
@@ -33,12 +85,6 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# Initialize database on startup
-@app.on_event("startup")
-async def startup_event():
-    init_db()
-    print("✅ Database initialized")
-
 # Health check
 @app.get("/")
 async def root():
@@ -50,46 +96,89 @@ async def root():
 
 @app.get("/health")
 async def health_check():
-    """Check if Ollama is reachable"""
+    """Check if Ollama is reachable and report provider configuration"""
     ollama_host = os.getenv("OLLAMA_HOST", "http://localhost:11434")
+    provider_status = {
+        provider_id: ("configured" if provider.is_configured() else "not_configured")
+        for provider_id, provider in PROVIDERS.items()
+    }
+
     try:
         async with httpx.AsyncClient() as client:
             response = await client.get(f"{ollama_host}/api/tags", timeout=5.0)
             return {
                 "status": "healthy",
                 "ollama": "connected",
+                "openai": provider_status["openai"],
+                "providers": provider_status,
                 "models": response.json()
             }
     except Exception as e:
         return {
             "status": "degraded",
             "ollama": "disconnected",
+            "openai": provider_status["openai"],
+            "providers": provider_status,
             "error": str(e)
         }
 
 @app.post("/api/generate")
 async def generate_response(request: PromptRequest):
-    """Stream AI response from Ollama"""
+    """Stream AI response from Ollama or any configured cloud provider"""
     ollama_host = os.getenv("OLLAMA_HOST", "http://localhost:11434")
-    
+
     try:
-        formatted_prompt = format_prompt_for_ollama(
-            request.system_prompt,
-            request.user_prompt
-        )
-        
-        return StreamingResponse(
-            stream_ollama_response(
+        resolved = resolve_model(request.model)
+        if resolved is not None:
+            provider, model_id = resolved
+            if not provider.is_configured():
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        f"{provider.name} is not configured. "
+                        f"Set {provider.key_env} on the backend to use {provider.id}/ models."
+                    ),
+                )
+
+            base_url = provider.base_url_value()
+            api_key = provider.api_key()
+            if provider.api == "anthropic":
+                stream = stream_anthropic_response(
+                    base_url,
+                    api_key,
+                    model_id,
+                    request.system_prompt,
+                    request.user_prompt,
+                )
+            else:
+                stream = stream_openai_response(
+                    base_url,
+                    api_key,
+                    model_id,
+                    request.system_prompt,
+                    request.user_prompt,
+                )
+        else:
+            formatted_prompt = format_prompt_for_ollama(
+                request.system_prompt,
+                request.user_prompt
+            )
+            stream = stream_ollama_response(
                 ollama_host,
                 request.model,
                 formatted_prompt
-            ),
+            )
+
+        return StreamingResponse(
+            stream,
             media_type="text/event-stream",
             headers={
                 "Cache-Control": "no-cache",
                 "Connection": "keep-alive",
             }
         )
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Generation failed: {str(e)}")
 
@@ -156,13 +245,23 @@ async def fork_prompt(prompt_id: str, request: ForkRequest):
 
 @app.get("/api/models")
 async def list_models():
-    """List available Ollama models"""
+    """List Ollama models plus models from every configured cloud provider"""
     ollama_host = os.getenv("OLLAMA_HOST", "http://localhost:11434")
-    
+    ollama_models = []
+    ollama_error = None
+
     try:
-        async with httpx.AsyncClient() as client:
-            response = await client.get(f"{ollama_host}/api/tags", timeout=5.0)
-            data = response.json()
-            return {"models": [m["name"] for m in data.get("models", [])]}
+        ollama_models = await fetch_ollama_models(ollama_host)
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to fetch models: {str(e)}")
+        ollama_error = str(e)
+
+    providers = await build_provider_catalog(ollama_models, ollama_error)
+    models = [model for provider in providers for model in provider["models"]]
+
+    if not models and ollama_error:
+        raise HTTPException(
+            status_code=502,
+            detail=f"Failed to fetch models: Ollama: {ollama_error}",
+        )
+
+    return {"models": models, "providers": providers}

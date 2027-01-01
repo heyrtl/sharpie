@@ -8,7 +8,7 @@ export class APIError extends Error {
   }
 }
 
-export async function generateStream(systemPrompt, userPrompt, model, onChunk, onError) {
+export async function generateStream(systemPrompt, userPrompt, model, onChunk, onError, { signal } = {}) {
   try {
     const response = await fetch(`${API_BASE}/generate`, {
       method: 'POST',
@@ -20,6 +20,7 @@ export async function generateStream(systemPrompt, userPrompt, model, onChunk, o
         user_prompt: userPrompt,
         model: model,
       }),
+      signal,
     });
 
     if (!response.ok) {
@@ -28,38 +29,60 @@ export async function generateStream(systemPrompt, userPrompt, model, onChunk, o
 
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
+    // SSE events can be split across network chunks, so keep a buffer
+    // and only process complete lines.
+    let buffer = '';
+
+    const handleLine = (rawLine) => {
+      const line = rawLine.replace(/\r$/, '');
+      if (!line.startsWith('data: ')) return false;
+
+      let data;
+      try {
+        data = JSON.parse(line.slice(6));
+      } catch (e) {
+        console.error('Failed to parse SSE data:', e);
+        return false;
+      }
+
+      if (data.error) {
+        onError(data.error);
+        return true;
+      }
+
+      if (data.text) {
+        onChunk(data.text);
+      }
+
+      return Boolean(data.done);
+    };
 
     while (true) {
       const { done, value } = await reader.read();
       if (done) break;
 
-      const chunk = decoder.decode(value);
-      const lines = chunk.split('\n');
+      buffer += decoder.decode(value, { stream: true });
+      const lines = buffer.split('\n');
+      buffer = lines.pop() ?? '';
 
       for (const line of lines) {
-        if (line.startsWith('data: ')) {
-          try {
-            const data = JSON.parse(line.slice(6));
-            
-            if (data.error) {
-              onError(data.error);
-              return;
-            }
-            
-            if (data.text) {
-              onChunk(data.text);
-            }
-            
-            if (data.done) {
-              return;
-            }
-          } catch (e) {
-            console.error('Failed to parse SSE data:', e);
-          }
+        if (handleLine(line)) {
+          reader.cancel().catch(() => {});
+          return;
         }
       }
     }
+
+    // Flush any trailing data that wasn't terminated by a newline.
+    buffer += decoder.decode();
+    if (buffer.trim()) {
+      handleLine(buffer);
+    }
   } catch (error) {
+    if (error.name === 'AbortError') {
+      // User stopped generation; this is not an error.
+      return;
+    }
     onError(error.message || 'Failed to generate response');
   }
 }
