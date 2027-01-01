@@ -214,7 +214,11 @@ export default function Settings({ model, setModel, onClose }) {
                     ))}
                   </div>
                   <p className="mt-2 text-[10px] leading-relaxed text-zinc-600">
-                    Set a provider&apos;s API key on the backend to enable its models.
+                    Run{' '}
+                    <code className="rounded bg-white/[0.04] px-1 py-0.5 font-mono text-zinc-500">
+                      python cli.py secrets set {`<provider>`}
+                    </code>{' '}
+                    on the machine running Sharpie (or set the env var) to enable its models.
                   </p>
                 </div>
               )}
@@ -222,8 +226,9 @@ export default function Settings({ model, setModel, onClose }) {
           )}
 
           <p className="mt-4 text-[11px] leading-relaxed text-zinc-500">
-            Ollama models are auto-detected from your instance. Cloud models appear when their API
-            key is configured on the backend.
+            Ollama models are auto-detected from your instance. Cloud models appear once their key
+            is configured on the machine running Sharpie — via the secrets command or an
+            environment variable. Keys are never entered or stored in the browser.
           </p>
         </div>
 
