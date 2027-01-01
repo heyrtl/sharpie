@@ -3,28 +3,48 @@ import { Check, Cloud, Cpu, RefreshCw, X } from 'lucide-react';
 import { getModels } from '../utils/api';
 
 export default function Settings({ model, setModel, onClose }) {
-  const [models, setModels] = useState([]);
+  const [catalog, setCatalog] = useState({ providers: [] });
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
 
-  const loadModels = useCallback(
-    async (isRefresh = false) => {
-      if (isRefresh) setRefreshing(true);
-      try {
-        const data = await getModels();
-        const list = data.models?.length ? [...data.models] : ['qwen2.5:3b'];
-        if (!list.includes(model)) list.unshift(model);
-        setModels(list);
-      } catch (error) {
-        console.error('Failed to load models:', error);
-        setModels([model]);
-      } finally {
-        setLoading(false);
-        setRefreshing(false);
+  const loadModels = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true);
+    try {
+      const data = await getModels();
+      let providers = Array.isArray(data.providers) ? data.providers : [];
+
+      // Fallback for older backends that only return { models: [...] }.
+      if (!providers.length) {
+        providers = [
+          {
+            id: 'ollama',
+            name: 'Ollama',
+            configured: true,
+            models: data.models?.length ? data.models : ['qwen2.5:3b'],
+            key_env: null,
+          },
+        ];
       }
-    },
-    [model]
-  );
+
+      setCatalog({ providers });
+    } catch (error) {
+      console.error('Failed to load models:', error);
+      setCatalog({
+        providers: [
+          {
+            id: 'ollama',
+            name: 'Ollama',
+            configured: true,
+            models: ['qwen2.5:3b'],
+            key_env: null,
+          },
+        ],
+      });
+    } finally {
+      setLoading(false);
+      setRefreshing(false);
+    }
+  }, []);
 
   useEffect(() => {
     loadModels();
@@ -38,12 +58,34 @@ export default function Settings({ model, setModel, onClose }) {
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [onClose]);
 
-  const localModels = models.filter((m) => !m.startsWith('openai/'));
-  const remoteModels = models.filter((m) => m.startsWith('openai/'));
+  const providers = catalog.providers;
+  const ollamaProvider = providers.find((p) => p.id === 'ollama');
+  let configuredGroups = providers.filter(
+    (p) => p.configured && Array.isArray(p.models) && p.models.length > 0
+  );
 
-  const renderOption = (name) => {
-    const isRemote = name.startsWith('openai/');
-    const label = isRemote ? name.slice('openai/'.length) : name;
+  // Make sure the currently selected model is always shown and selectable.
+  const allModels = configuredGroups.flatMap((p) => p.models);
+  if (model && !allModels.includes(model)) {
+    const ollamaIndex = configuredGroups.findIndex((p) => p.id === 'ollama');
+    if (ollamaIndex >= 0) {
+      configuredGroups = configuredGroups.map((p, i) =>
+        i === ollamaIndex ? { ...p, models: [model, ...p.models] } : p
+      );
+    } else {
+      configuredGroups = [
+        { id: 'ollama', name: 'Ollama', configured: true, models: [model] },
+        ...configuredGroups,
+      ];
+    }
+  }
+
+  const unconfigured = providers.filter((p) => !p.configured && p.id !== 'ollama');
+
+  const renderOption = (name, group) => {
+    const isRemote = group.id !== 'ollama';
+    const prefix = `${group.id}/`;
+    const label = isRemote && name.startsWith(prefix) ? name.slice(prefix.length) : name;
     const selected = name === model;
 
     return (
@@ -63,9 +105,9 @@ export default function Settings({ model, setModel, onClose }) {
         )}
         <div className="min-w-0 flex-1">
           <p className="truncate font-mono text-xs text-zinc-100">{label}</p>
-          {isRemote && (
-            <p className="mt-0.5 text-[10px] text-zinc-500">OpenAI-compatible API</p>
-          )}
+          <p className="mt-0.5 text-[10px] text-zinc-500">
+            {isRemote ? `${group.name} API` : 'Local model'}
+          </p>
         </div>
         {selected && (
           <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-violet-500 via-fuchsia-500 to-amber-400">
@@ -123,29 +165,65 @@ export default function Settings({ model, setModel, onClose }) {
           {loading ? (
             <div className="space-y-2">
               {[0, 1, 2].map((i) => (
-                <div key={i} className="skeleton h-[46px] animate-shimmer rounded-xl" />
+                <div key={i} className="skeleton h-[54px] animate-shimmer rounded-xl" />
               ))}
             </div>
           ) : (
             <div className="space-y-4">
-              {localModels.length > 0 && (
-                <div className="space-y-2">{localModels.map(renderOption)}</div>
+              {ollamaProvider && !ollamaProvider.configured && (
+                <div className="rounded-xl border border-amber-400/20 bg-amber-500/10 px-3 py-2 text-[11px] leading-relaxed text-amber-200">
+                  Ollama isn&apos;t reachable. Cloud models still work if configured.
+                </div>
               )}
 
-              {remoteModels.length > 0 && (
-                <div>
-                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
-                    OpenAI-compatible
+              {configuredGroups.map((group) => (
+                <div key={group.id}>
+                  <p className="mb-2 flex items-center gap-1.5 text-[10px] font-semibold uppercase tracking-wider text-zinc-500">
+                    {group.id === 'ollama' ? (
+                      <Cpu className="h-3 w-3 text-violet-300/80" />
+                    ) : (
+                      <Cloud className="h-3 w-3 text-sky-300/80" />
+                    )}
+                    {group.name}
                   </p>
-                  <div className="space-y-2">{remoteModels.map(renderOption)}</div>
+                  <div className="space-y-2">
+                    {group.models.map((name) => renderOption(name, group))}
+                  </div>
+                </div>
+              ))}
+
+              {unconfigured.length > 0 && (
+                <div>
+                  <p className="mb-2 text-[10px] font-semibold uppercase tracking-wider text-zinc-600">
+                    Available cloud providers
+                  </p>
+                  <div className="space-y-1.5">
+                    {unconfigured.map((provider) => (
+                      <div
+                        key={provider.id}
+                        className="flex items-center justify-between gap-2 rounded-lg border border-white/[0.05] bg-white/[0.02] px-3 py-1.5"
+                      >
+                        <span className="flex items-center gap-2 text-[11px] text-zinc-400">
+                          <Cloud className="h-3.5 w-3.5 text-zinc-600" />
+                          {provider.name}
+                        </span>
+                        <code className="rounded bg-white/[0.04] px-1.5 py-0.5 font-mono text-[10px] text-zinc-500">
+                          {provider.key_env}
+                        </code>
+                      </div>
+                    ))}
+                  </div>
+                  <p className="mt-2 text-[10px] leading-relaxed text-zinc-600">
+                    Set a provider&apos;s API key on the backend to enable its models.
+                  </p>
                 </div>
               )}
             </div>
           )}
 
           <p className="mt-4 text-[11px] leading-relaxed text-zinc-500">
-            Models are auto-detected from your Ollama instance. Remote models appear when an
-            OpenAI-compatible endpoint is configured on the backend.
+            Ollama models are auto-detected from your instance. Cloud models appear when their API
+            key is configured on the backend.
           </p>
         </div>
 
