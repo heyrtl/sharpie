@@ -14,7 +14,9 @@ Build, test, and share AI prompts with zero API costs. Run entirely on your mach
 - **Fully self-hosted** - Your prompts never leave your machine
 - **Zero API costs** - Uses local Ollama models (qwen2.5:3b by default)
 - **Share & Fork** - Generate shareable URLs for any prompt
+- **Export prompts** - Download any prompt and response as a JSON file
 - **Real-time streaming** - Watch AI responses generate live
+- **Stop generation** - Cancel an in-progress response and keep the partial output
 - **Markdown rendering** - Beautiful formatted responses with syntax highlighting
 - **GPU accelerated** - Leverages your NVIDIA GPU automatically
 - **No dependencies** - Everything runs in Docker containers
@@ -70,6 +72,7 @@ First run takes 5-10 minutes to download the Qwen2.5-3B model (~2GB).
 2. **Run** - Press `Cmd/Ctrl + Enter` or click "Run Prompt"
 3. **Share** - Click "Share" to get a shareable URL
 4. **Fork** - Click "Fork" to create a copy and modify
+5. **Export** - Click "Export" to download the prompt and response as JSON
 
 ### Sharing Prompts
 
@@ -164,6 +167,14 @@ npm run dev
 
 Make sure Ollama is running separately.
 
+### Running Backend Tests
+
+```bash
+cd backend
+pip install -r requirements-dev.txt
+pytest
+```
+
 ## Troubleshooting
 
 ### Port Already in Use
@@ -221,7 +232,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed setup instructions.
 - [ ] Multi-model API support (OpenAI, Claude, Gemini)
 - [ ] Prompt versioning and history
 - [ ] Collaborative editing
-- [ ] Export prompts as JSON
+- [x] Export prompts as JSON
 - [ ] Prompt analytics
 - [ ] Browser extension
 - [ ] Model comparison view
