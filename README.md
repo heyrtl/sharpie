@@ -13,11 +13,13 @@ Build, test, and share AI prompts with zero API costs. Run entirely on your mach
 - **One-command setup** - `docker-compose up` and you're running
 - **Fully self-hosted** - Your prompts never leave your machine
 - **Zero API costs** - Uses local Ollama models (qwen2.5:3b by default)
+- **OpenAI-compatible support** - Optionally connect OpenAI, LM Studio, vLLM, or any compatible endpoint
 - **Share & Fork** - Generate shareable URLs for any prompt
-- **Export prompts** - Download any prompt and response as a JSON file
+- **Export & Import** - Download prompts as JSON and load them back later
+- **Prompt history** - Recent runs are saved in your browser so you can revisit them
 - **Real-time streaming** - Watch AI responses generate live
 - **Stop generation** - Cancel an in-progress response and keep the partial output
-- **Markdown rendering** - Beautiful formatted responses with syntax highlighting
+- **Markdown rendering** - Beautiful formatted responses with syntax highlighting and copyable code blocks
 - **GPU accelerated** - Leverages your NVIDIA GPU automatically
 - **No dependencies** - Everything runs in Docker containers
 
@@ -83,9 +85,21 @@ Share URLs like `http://localhost:5173?p=abc123` with anyone running Sharpie. Th
 
 ### Switching Models
 
-1. Click the settings icon
-2. Select from available Ollama models
-3. Models are auto-detected from your Ollama instance
+1. Click the model pill in the header (or the settings icon)
+2. Select from available models
+3. Ollama models are auto-detected from your instance
+
+### Using an OpenAI-Compatible Provider (Optional)
+
+Sharpie can also talk to any OpenAI-compatible chat completions API, such as OpenAI, LM Studio, vLLM, or a hosted gateway. Set these on the backend:
+
+```bash
+OPENAI_BASE_URL=https://api.openai.com/v1   # or http://host.docker.internal:1234/v1 for LM Studio
+OPENAI_API_KEY=sk-...                        # optional for local servers
+OPENAI_MODELS=gpt-4o-mini,gpt-4o             # optional, if the server has no GET /models
+```
+
+Remote models show up in the model picker with an `openai/` prefix (for example `openai/gpt-4o-mini`). Ollama continues to work as before.
 
 ## Architecture
 
@@ -229,8 +243,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed setup instructions.
 
 ## Roadmap
 
-- [ ] Multi-model API support (OpenAI, Claude, Gemini)
-- [ ] Prompt versioning and history
+- [x] OpenAI-compatible API support (OpenAI, LM Studio, vLLM, and more)
+- [x] Prompt history
+- [ ] Prompt versioning
 - [ ] Collaborative editing
 - [x] Export prompts as JSON
 - [ ] Prompt analytics

@@ -48,6 +48,9 @@ services:
     environment:
       - OLLAMA_HOST=http://ollama:11434
       - DATABASE_PATH=/app/data/sharpie.db
+      - OPENAI_BASE_URL=${OPENAI_BASE_URL:-}
+      - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_MODELS=${OPENAI_MODELS:-}
     depends_on:
       ollama:
         condition: service_healthy

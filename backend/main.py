@@ -15,7 +15,16 @@ from models import (
     PromptShareResponse,
     ForkRequest
 )
-from utils import stream_ollama_response, format_prompt_for_ollama
+from utils import (
+    stream_ollama_response,
+    stream_openai_response,
+    format_prompt_for_ollama,
+    is_remote_model,
+    get_openai_config,
+    fetch_ollama_models,
+    fetch_openai_models,
+    REMOTE_MODEL_PREFIX,
+)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -53,46 +62,73 @@ async def root():
 
 @app.get("/health")
 async def health_check():
-    """Check if Ollama is reachable"""
+    """Check if Ollama is reachable and report provider configuration"""
     ollama_host = os.getenv("OLLAMA_HOST", "http://localhost:11434")
+    openai_base_url, _, _ = get_openai_config()
+    openai_status = "configured" if openai_base_url else "not_configured"
+
     try:
         async with httpx.AsyncClient() as client:
             response = await client.get(f"{ollama_host}/api/tags", timeout=5.0)
             return {
                 "status": "healthy",
                 "ollama": "connected",
+                "openai": openai_status,
                 "models": response.json()
             }
     except Exception as e:
         return {
             "status": "degraded",
             "ollama": "disconnected",
+            "openai": openai_status,
             "error": str(e)
         }
 
 @app.post("/api/generate")
 async def generate_response(request: PromptRequest):
-    """Stream AI response from Ollama"""
+    """Stream AI response from Ollama or a configured OpenAI-compatible provider"""
     ollama_host = os.getenv("OLLAMA_HOST", "http://localhost:11434")
-    
+
     try:
-        formatted_prompt = format_prompt_for_ollama(
-            request.system_prompt,
-            request.user_prompt
-        )
-        
-        return StreamingResponse(
-            stream_ollama_response(
+        if is_remote_model(request.model):
+            base_url, api_key, _ = get_openai_config()
+            if not base_url:
+                raise HTTPException(
+                    status_code=400,
+                    detail=(
+                        "OpenAI-compatible provider is not configured. "
+                        "Set OPENAI_BASE_URL on the backend to use remote models."
+                    ),
+                )
+            model_id = request.model[len(REMOTE_MODEL_PREFIX):]
+            stream = stream_openai_response(
+                base_url,
+                api_key,
+                model_id,
+                request.system_prompt,
+                request.user_prompt,
+            )
+        else:
+            formatted_prompt = format_prompt_for_ollama(
+                request.system_prompt,
+                request.user_prompt
+            )
+            stream = stream_ollama_response(
                 ollama_host,
                 request.model,
                 formatted_prompt
-            ),
+            )
+
+        return StreamingResponse(
+            stream,
             media_type="text/event-stream",
             headers={
                 "Cache-Control": "no-cache",
                 "Connection": "keep-alive",
             }
         )
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Generation failed: {str(e)}")
 
@@ -159,13 +195,23 @@ async def fork_prompt(prompt_id: str, request: ForkRequest):
 
 @app.get("/api/models")
 async def list_models():
-    """List available Ollama models"""
+    """List Ollama models plus any configured OpenAI-compatible models"""
     ollama_host = os.getenv("OLLAMA_HOST", "http://localhost:11434")
-    
+    models = []
+    errors = []
+
     try:
-        async with httpx.AsyncClient() as client:
-            response = await client.get(f"{ollama_host}/api/tags", timeout=5.0)
-            data = response.json()
-            return {"models": [m["name"] for m in data.get("models", [])]}
+        models.extend(await fetch_ollama_models(ollama_host))
     except Exception as e:
-        raise HTTPException(status_code=500, detail=f"Failed to fetch models: {str(e)}")
+        errors.append(f"Ollama: {e}")
+
+    if get_openai_config()[0]:
+        try:
+            models.extend(await fetch_openai_models())
+        except Exception as e:
+            errors.append(f"OpenAI-compatible: {e}")
+
+    if not models and errors:
+        raise HTTPException(status_code=502, detail=f"Failed to fetch models: {'; '.join(errors)}")
+
+    return {"models": models}
