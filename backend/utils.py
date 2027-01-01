@@ -1,8 +1,9 @@
 import json
-import os
 from typing import AsyncGenerator, List
 
 import httpx
+
+from secret_store import get_setting
 
 
 def format_prompt_for_ollama(system_prompt: str, user_prompt: str) -> str:
@@ -155,7 +156,7 @@ async def stream_anthropic_response(
 ) -> AsyncGenerator[str, None]:
     """Stream a response from the Anthropic Messages API."""
     try:
-        max_tokens = int(os.getenv("ANTHROPIC_MAX_TOKENS", "4096"))
+        max_tokens = int(get_setting("ANTHROPIC_MAX_TOKENS", "4096").strip() or "4096")
     except ValueError:
         max_tokens = 4096
 
@@ -172,7 +173,8 @@ async def stream_anthropic_response(
     headers = {
         "content-type": "application/json",
         "x-api-key": api_key,
-        "anthropic-version": os.getenv("ANTHROPIC_VERSION", "2023-06-01"),
+        "anthropic-version": get_setting("ANTHROPIC_VERSION", "2023-06-01").strip()
+        or "2023-06-01",
     }
 
     try:

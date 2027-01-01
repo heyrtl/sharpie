@@ -5,9 +5,10 @@ Each provider exposes models through a prefix: for example
 Models without a known provider prefix are routed to Ollama.
 """
 
-import os
 from dataclasses import dataclass
 from typing import Dict, List, Optional, Tuple
+
+from secret_store import get_setting
 
 
 @dataclass(frozen=True)
@@ -28,16 +29,16 @@ class Provider:
 
     def api_key(self) -> str:
         for env_name in self.key_envs:
-            value = os.getenv(env_name, "").strip()
+            value = get_setting(env_name).strip()
             if value:
                 return value
         return ""
 
     def has_base_override(self) -> bool:
-        return bool(os.getenv(self.base_url_env, "").strip())
+        return bool(get_setting(self.base_url_env).strip())
 
     def base_url_value(self) -> str:
-        override = os.getenv(self.base_url_env, "").strip()
+        override = get_setting(self.base_url_env).strip()
         return (override or self.base_url).rstrip("/")
 
     def is_configured(self) -> bool:
@@ -45,7 +46,7 @@ class Provider:
         return bool(self.api_key()) or self.has_base_override()
 
     def model_override(self) -> Optional[List[str]]:
-        raw = os.getenv(self.models_env, "").strip()
+        raw = get_setting(self.models_env).strip()
         if not raw:
             return None
         models = [m.strip() for m in raw.split(",") if m.strip()]

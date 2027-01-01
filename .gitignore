@@ -17,6 +17,10 @@ build/
 *.sqlite3
 backend/data/
 
+# Local secrets (python cli.py secrets set ...)
+secrets.json
+.secrets-*.tmp
+
 # Node
 node_modules/
 npm-debug.log*

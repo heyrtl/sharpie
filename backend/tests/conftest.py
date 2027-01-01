@@ -14,6 +14,8 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from fastapi.testclient import TestClient  # noqa: E402
 from main import app  # noqa: E402
+import utils  # noqa: E402
+from fakes import FakeAsyncClient  # noqa: E402
 
 
 _PROVIDER_ENV_VARS = (
@@ -36,6 +38,21 @@ def _clean_provider_env(monkeypatch):
     """Keep tests independent from API keys that may exist on the host."""
     for var in _PROVIDER_ENV_VARS:
         monkeypatch.delenv(var, raising=False)
+
+
+@pytest.fixture(autouse=True)
+def _isolated_secrets_file(monkeypatch, tmp_path):
+    """Never let tests read or write the host's secrets file."""
+    monkeypatch.setenv("SHARPIE_SECRETS_FILE", str(tmp_path / "secrets.json"))
+
+
+@pytest.fixture
+def fake_client(monkeypatch):
+    FakeAsyncClient.get_handler = None
+    FakeAsyncClient.stream_handler = None
+    FakeAsyncClient.last_stream = None
+    monkeypatch.setattr(utils.httpx, "AsyncClient", FakeAsyncClient)
+    return FakeAsyncClient
 
 
 @pytest.fixture(scope="session")
