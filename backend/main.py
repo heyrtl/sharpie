@@ -1,6 +1,7 @@
 from fastapi import FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import StreamingResponse
+from contextlib import asynccontextmanager
 import httpx
 import json
 import os
@@ -16,11 +17,19 @@ from models import (
 )
 from utils import stream_ollama_response, format_prompt_for_ollama
 
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    """Initialize the database when the app starts up."""
+    init_db()
+    print("✅ Database initialized")
+    yield
+
 # Initialize FastAPI app
 app = FastAPI(
     title="Sharpie API",
     description="Self-hostable AI prompt playground",
-    version="1.0.0"
+    version="1.0.0",
+    lifespan=lifespan
 )
 
 # CORS configuration
@@ -32,12 +41,6 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
-
-# Initialize database on startup
-@app.on_event("startup")
-async def startup_event():
-    init_db()
-    print("✅ Database initialized")
 
 # Health check
 @app.get("/")
