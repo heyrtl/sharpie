@@ -1,8 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Editor from './components/Editor';
 import Response from './components/Response';
 import Settings from './components/Settings';
 import { generateStream, savePrompt, getPrompt, forkPrompt } from './utils/api';
+import { copyText } from './utils/clipboard';
+import { exportPrompt } from './utils/exportPrompt';
 
 function App() {
   const [systemPrompt, setSystemPrompt] = useState('You are a helpful assistant.');
@@ -15,6 +17,7 @@ function App() {
   const [currentPromptId, setCurrentPromptId] = useState(null);
   const [shareUrl, setShareUrl] = useState('');
   const [copied, setCopied] = useState(false);
+  const abortControllerRef = useRef(null);
 
   useEffect(() => {
     // Check if loading shared prompt from URL
@@ -24,6 +27,10 @@ function App() {
     if (promptId) {
       loadSharedPrompt(promptId);
     }
+
+    return () => {
+      abortControllerRef.current?.abort();
+    };
   }, []);
 
   const loadSharedPrompt = async (promptId) => {
@@ -43,7 +50,12 @@ function App() {
   };
 
   const handleRun = async () => {
-    if (!userPrompt.trim()) return;
+    if (loading || !userPrompt.trim()) return;
+
+    // Cancel any previous in-flight request before starting a new one.
+    abortControllerRef.current?.abort();
+    const controller = new AbortController();
+    abortControllerRef.current = controller;
 
     setLoading(true);
     setError(null);
@@ -62,9 +74,20 @@ function App() {
       (err) => {
         setError(err);
         setLoading(false);
-      }
+      },
+      { signal: controller.signal }
     );
 
+    if (abortControllerRef.current === controller) {
+      abortControllerRef.current = null;
+      setLoading(false);
+    }
+  };
+
+  const handleStop = () => {
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    // Keep the partial response that was already generated.
     setLoading(false);
   };
 
@@ -80,13 +103,19 @@ function App() {
       window.history.pushState({}, '', `?p=${data.id}`);
       
       // Copy to clipboard
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      const didCopy = await copyText(url);
+      if (didCopy) {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }
     } catch (err) {
       console.error('Failed to share:', err);
       setError('Failed to create share link');
     }
+  };
+
+  const handleExport = () => {
+    exportPrompt({ systemPrompt, userPrompt, model, response });
   };
 
   const handleFork = async () => {
@@ -107,9 +136,11 @@ function App() {
       
       window.history.pushState({}, '', `?p=${data.id}`);
       
-      await navigator.clipboard.writeText(url);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
+      const didCopy = await copyText(url);
+      if (didCopy) {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2000);
+      }
     } catch (err) {
       console.error('Failed to fork:', err);
       setError('Failed to fork prompt');
@@ -132,6 +163,14 @@ function App() {
               className="px-3 py-1.5 text-sm border border-gray-300 rounded-md hover:bg-gray-50 transition-colors"
             >
               Fork
+            </button>
+            <button
+              onClick={handleExport}
+              disabled={!userPrompt.trim()}
+              title="Download prompt as JSON"
+              className="px-3 py-1.5 text-sm border border-gray-300 rounded-md hover:bg-gray-50 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+            >
+              Export
             </button>
             <button
               onClick={handleShare}
@@ -160,6 +199,7 @@ function App() {
               userPrompt={userPrompt}
               setUserPrompt={setUserPrompt}
               onRun={handleRun}
+              onStop={handleStop}
               loading={loading}
             />
           </div>

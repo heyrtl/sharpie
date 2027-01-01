@@ -6,6 +6,7 @@ export default function Editor({
   userPrompt, 
   setUserPrompt,
   onRun,
+  onStop,
   loading 
 }) {
   const handleKeyDown = (e) => {
@@ -48,13 +49,22 @@ export default function Editor({
         </p>
       </div>
 
-      <button
-        onClick={onRun}
-        disabled={loading || !userPrompt.trim()}
-        className="w-full px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors font-medium"
-      >
-        {loading ? 'Generating...' : 'Run Prompt'}
-      </button>
+      {loading ? (
+        <button
+          onClick={onStop}
+          className="w-full px-4 py-2 bg-red-600 text-white rounded-md hover:bg-red-700 transition-colors font-medium"
+        >
+          Stop Generating
+        </button>
+      ) : (
+        <button
+          onClick={onRun}
+          disabled={!userPrompt.trim()}
+          className="w-full px-4 py-2 bg-blue-600 text-white rounded-md hover:bg-blue-700 disabled:bg-gray-300 disabled:cursor-not-allowed transition-colors font-medium"
+        >
+          Run Prompt
+        </button>
+      )}
     </div>
   );
 }

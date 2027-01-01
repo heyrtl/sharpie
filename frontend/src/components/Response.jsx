@@ -76,13 +76,17 @@ export default function Response({ response, loading, error }) {
               <ReactMarkdown
                 rehypePlugins={[rehypeHighlight, rehypeRaw]}
                 components={{
-                  code({ node, inline, className, children, ...props }) {
-                    return inline ? (
-                      <code className="bg-gray-100 text-red-600 px-1 py-0.5 rounded text-sm font-mono" {...props}>
+                  code({ node, className, children, ...props }) {
+                    // react-markdown v10 no longer passes `inline`; infer it
+                    // from the presence of a language class or a newline.
+                    const isBlock =
+                      Boolean(className) || String(children).includes('\n');
+                    return isBlock ? (
+                      <code className={className} {...props}>
                         {children}
                       </code>
                     ) : (
-                      <code className={className} {...props}>
+                      <code className="bg-gray-100 text-red-600 px-1 py-0.5 rounded text-sm font-mono" {...props}>
                         {children}
                       </code>
                     );
