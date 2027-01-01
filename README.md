@@ -13,7 +13,7 @@ Build, test, and share AI prompts with zero API costs. Run entirely on your mach
 - **One-command setup** - `docker-compose up` and you're running
 - **Fully self-hosted** - Your prompts never leave your machine
 - **Zero API costs** - Uses local Ollama models (qwen2.5:3b by default)
-- **OpenAI-compatible support** - Optionally connect OpenAI, LM Studio, vLLM, or any compatible endpoint
+- **Bring your own model** - Local Ollama plus optional cloud providers: Anthropic Claude, OpenAI, Google Gemini, DeepSeek, Groq, Mistral, xAI, OpenRouter, Perplexity, Together AI
 - **Share & Fork** - Generate shareable URLs for any prompt
 - **Export & Import** - Download prompts as JSON and load them back later
 - **Prompt history** - Recent runs are saved in your browser so you can revisit them
@@ -92,17 +92,39 @@ Share URLs like `http://localhost:5173?p=abc123` with anyone running Sharpie. Th
 2. Select from available models
 3. Ollama models are auto-detected from your instance
 
-### Using an OpenAI-Compatible Provider (Optional)
+### Cloud Model Providers (Optional)
 
-Sharpie can also talk to any OpenAI-compatible chat completions API, such as OpenAI, LM Studio, vLLM, or a hosted gateway. Set these on the backend:
+Sharpie works with local Ollama models out of the box, and can also route to major cloud providers. Set a provider's API key on the backend (or in `.env` when using Docker Compose) and its models appear in the model picker under the provider name.
+
+| Provider | Model prefix | API key env | Notes |
+| --- | --- | --- | --- |
+| OpenAI | `openai/` | `OPENAI_API_KEY` | Also works with LM Studio, vLLM, and any OpenAI-compatible server via `OPENAI_BASE_URL` |
+| Anthropic Claude | `anthropic/` | `ANTHROPIC_API_KEY` | Native Messages API with streaming |
+| Google Gemini | `gemini/` | `GEMINI_API_KEY` (`GOOGLE_API_KEY` also accepted) | Uses Gemini's OpenAI-compatible endpoint |
+| DeepSeek | `deepseek/` | `DEEPSEEK_API_KEY` | `deepseek-chat`, `deepseek-reasoner` |
+| Groq | `groq/` | `GROQ_API_KEY` | Fast Llama / Gemma / DeepSeek distills |
+| Mistral AI | `mistral/` | `MISTRAL_API_KEY` | Mistral Large, Small, Codestral |
+| xAI Grok | `xai/` | `XAI_API_KEY` | Grok models |
+| OpenRouter | `openrouter/` | `OPENROUTER_API_KEY` | Any OpenRouter model id, e.g. `openrouter/anthropic/claude-3.5-sonnet` |
+| Perplexity | `perplexity/` | `PERPLEXITY_API_KEY` | Sonar models |
+| Together AI | `together/` | `TOGETHER_API_KEY` | Open-weight models |
+
+Models are addressed with the provider prefix, for example `anthropic/claude-sonnet-4-20250514`, `gemini/gemini-2.5-flash`, or `deepseek/deepseek-chat`. Each provider also supports:
 
 ```bash
-OPENAI_BASE_URL=https://api.openai.com/v1   # or http://host.docker.internal:1234/v1 for LM Studio
-OPENAI_API_KEY=sk-...                        # optional for local servers
-OPENAI_MODELS=gpt-4o-mini,gpt-4o             # optional, if the server has no GET /models
+<PROVIDER>_MODELS=model-a,model-b          # override the model list shown in the picker
+<PROVIDER>_BASE_URL=https://proxy/v1       # override the API base URL (proxies, gateways)
 ```
 
-Remote models show up in the model picker with an `openai/` prefix (for example `openai/gpt-4o-mini`). Ollama continues to work as before.
+For example, to enable Claude, DeepSeek, and a local Ollama model server:
+
+```bash
+ANTHROPIC_API_KEY=sk-ant-...
+DEEPSEEK_API_KEY=sk-...
+OPENAI_BASE_URL=http://host.docker.internal:1234/v1   # LM Studio, no key needed
+```
+
+Anthropic's response length limit can be tuned with `ANTHROPIC_MAX_TOKENS` (default `4096`). Unconfigured providers are listed in Settings with the environment variable needed to enable them. Ollama continues to work exactly as before.
 
 ## Architecture
 
@@ -246,7 +268,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for detailed setup instructions.
 
 ## Roadmap
 
-- [x] OpenAI-compatible API support (OpenAI, LM Studio, vLLM, and more)
+- [x] Multi-provider support (Ollama, Anthropic Claude, OpenAI, Google Gemini, DeepSeek, Groq, Mistral, xAI, OpenRouter, Perplexity, Together AI)
 - [x] Prompt history
 - [ ] Prompt versioning
 - [ ] Collaborative editing
