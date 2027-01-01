@@ -37,8 +37,11 @@ Build, test, and share AI prompts with zero API costs. Run entirely on your mach
 ![Click Fork to copy link to rework on prompt](screenshots/click-fork-to-rework.png)
 ![Click Share to copy link with response](screenshots/click-share-to-copy.png)
 
+### History
+![Prompt history](screenshots/prompt-history.png)
+
 ### Backend
-![Fast APi Backend](screenshots/fast-backend.png)
+![Fast API Backend](screenshots/fast-backend.png)
 
 ### Settings
 ![Model Picker Settings](screenshots/settings.png)
